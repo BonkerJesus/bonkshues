@@ -143,7 +143,10 @@
                 <span>Picked gradient</span>
                 <small>Build from eyedropper colors</small>
               </div>
-              <button class="custom-gradient-copy" id="copyCustomGradient" type="button">Copy CSS</button>
+              <div class="custom-gradient-actions">
+                <button class="custom-gradient-copy" id="copyCustomGradient" type="button">Copy CSS</button>
+                <button class="custom-gradient-copy" id="copyCustomGradientPng" type="button">Copy PNG</button>
+              </div>
             </div>
 
             <div class="custom-gradient-source-tabs" id="customGradientSourceTabs" role="radiogroup" aria-label="Gradient color source">
@@ -236,7 +239,7 @@
                   <div class="value-bars" id="valueBars"></div>
                 </article>
                 <article class="gradient-card">
-                  <header><span>Suggested gradient</span><button id="copyGradient" type="button">Copy CSS</button></header>
+                  <header><span>Suggested gradient</span><div class="gradient-copy-actions"><button id="copyGradient" type="button">Copy CSS</button><button id="copySuggestedGradientPng" type="button">Copy PNG</button></div></header>
                   <div class="gradient-preview" id="gradientPreview"></div>
                   <code id="gradientCode"></code>
                 </article>
@@ -336,7 +339,7 @@
           <div class="harmony-color-list" id="harmonyColorList"></div>
 
           <article class="harmony-gradient-card">
-            <header><span>Suggested gradient</span><button id="copyHarmonyGradient" type="button">Copy CSS</button></header>
+            <header><span>Suggested gradient</span><div class="gradient-copy-actions"><button id="copyHarmonyGradient" type="button">Copy CSS</button><button id="copyHarmonyGradientPng" type="button">Copy PNG</button></div></header>
             <div class="harmony-gradient-preview" id="harmonyGradientPreview"></div>
             <code id="harmonyGradientCode"></code>
           </article>

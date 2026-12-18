@@ -198,6 +198,9 @@ function renderPalette(data) {
   const colors = data.colors.map(color => color.hex);
   const gradient = `linear-gradient(135deg, ${colors.join(', ')})`;
   document.querySelector('#gradientPreview').style.background = gradient;
+  document.querySelector('#gradientCode').textContent = gradient;
+  document.querySelector('#copyGradient').onclick = () => copyText(`background: ${gradient};`);
+  document.querySelector('#copySuggestedGradientPng').onclick = () => copyLinearGradientPng(colors, '135deg');
 }
 
 async function copyText(text) {
@@ -723,6 +726,7 @@ function renderHarmony() {
   document.querySelector('#harmonyGradientCode').textContent = gradient;
   document.querySelector('#copyHarmonyPalette').onclick = () => copyText(colors.join(', '));
   document.querySelector('#copyHarmonyGradient').onclick = () => copyText(`background: ${gradient};`);
+  document.querySelector('#copyHarmonyGradientPng').onclick = () => copyLinearGradientPng(colors, '135deg');
 }
 
 function pickFromWheel(event) {
@@ -1218,7 +1222,7 @@ document.querySelector('#copyCustomGradient').addEventListener('click', () => {
     return;
   }
   const direction = document.querySelector('#customGradientDirection').value;
-  copyText(`background: linear-gradient(${direction}, ${customGradientColors.join(', ')});`);
+  copyLinearGradientPng(customGradientColors, direction);
 });
 document.querySelector('#clearCustomGradient').addEventListener('click', () => {
   customGradientColors = [];
@@ -1227,3 +1231,47 @@ document.querySelector('#clearCustomGradient').addEventListener('click', () => {
 });
 
 renderCustomGradient();
+
+async function copyLinearGradientPng(colors, direction = '135deg') {
+  if (!colors?.length) {
+    showToast('Add at least one color first');
+    return;
+  }
+
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1600;
+    canvas.height = 900;
+    const context = canvas.getContext('2d');
+
+    let gradient;
+    if (direction === '90deg') gradient = context.createLinearGradient(0, 0, canvas.width, 0);
+    else if (direction === '0deg') gradient = context.createLinearGradient(0, 0, 0, canvas.height);
+    else if (direction === '180deg') gradient = context.createLinearGradient(0, canvas.height, 0, 0);
+    else gradient = context.createLinearGradient(0, 0, canvas.width, canvas.height);
+
+    colors.forEach((color, index) => {
+      gradient.addColorStop(colors.length === 1 ? 0 : index / (colors.length - 1), color);
+    });
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png', 1));
+    if (!blob) throw new Error('Could not create PNG');
+
+    if (navigator.clipboard?.write && window.ClipboardItem) {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      showToast('Gradient PNG copied');
+    } else {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'bonks-hues-gradient.png';
+      link.click();
+      URL.revokeObjectURL(url);
+      showToast('PNG download started');
+    }
+  } catch (_) {
+    showToast('PNG copy unavailable here');
+  }
+}
