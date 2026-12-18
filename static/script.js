@@ -195,10 +195,6 @@ function renderPalette(data) {
   const colors = data.colors.map(color => color.hex);
   const gradient = `linear-gradient(135deg, ${colors.join(', ')})`;
   document.querySelector('#gradientPreview').style.background = gradient;
-  document.querySelector('#gradientCode').textContent = gradient;
-  if (previewGradientOverlay && document.querySelector('.preview-mode.active')?.dataset.mode === 'gradient') {
-    previewGradientOverlay.style.background = gradient;
-  }
 }
 
 async function copyText(text) {
@@ -772,18 +768,45 @@ document.querySelectorAll('.harmony-type').forEach(button => {
 
 renderHarmony();
 
+function hslCss(hue, saturation = 72, lightness = 58) {
+  return `hsla(${hue}, ${saturation}%, ${lightness}%, 1)`;
+}
+
+function updateColorGrade() {
+  const hue = Number(document.querySelector('#gradeHueInput').value);
+  const saturation = Number(document.querySelector('#gradeSaturationInput').value);
+  const brightness = Number(document.querySelector('#gradeBrightnessInput').value);
+  const contrast = Number(document.querySelector('#gradeContrastInput').value);
+  const overlay = Number(document.querySelector('#gradeOverlayInput').value);
+  const overlayHue = Number(document.querySelector('#gradeOverlayHueInput').value);
+  const direction = document.querySelector('#gradeDirectionInput').value;
+
+  document.querySelector('#gradeHueOutput').textContent = `${hue > 0 ? '+' : ''}${hue}°`;
+  document.querySelector('#gradeSaturationOutput').textContent = `${saturation}%`;
+  document.querySelector('#gradeBrightnessOutput').textContent = `${brightness}%`;
+  document.querySelector('#gradeContrastOutput').textContent = `${contrast}%`;
+  document.querySelector('#gradeOverlayOutput').textContent = `${overlay}%`;
+  document.querySelector('#gradeOverlayHueOutput').textContent = `${overlayHue}°`;
+
+  previewImage.style.filter = `hue-rotate(${hue}deg) saturate(${saturation}%) brightness(${brightness}%) contrast(${contrast}%)`;
+  const startHue = overlayHue;
+  const endHue = (overlayHue + 150) % 360;
+  previewGradientOverlay.style.opacity = String(overlay / 100);
+  previewGradientOverlay.style.background = `linear-gradient(${direction}, ${hslCss(startHue, 75, 58)}, ${hslCss(endHue, 65, 48)})`;
+}
+
 function setImagePreviewMode(mode) {
   document.querySelectorAll('.preview-mode').forEach(button => {
     button.classList.toggle('active', button.dataset.mode === mode);
   });
 
   previewWrap.classList.remove('preview-grayscale', 'preview-contrast', 'preview-sepia', 'preview-warm', 'preview-cool', 'preview-gradient');
-  if (mode !== 'original') previewWrap.classList.add(`preview-${mode}`);
+  previewImage.style.filter = '';
+  previewGradientOverlay.style.opacity = '0';
+  document.querySelector('#colorGradeControls').hidden = mode !== 'gradient';
 
-  if (mode === 'gradient' && currentData?.colors?.length) {
-    const gradient = `linear-gradient(135deg, ${currentData.colors.map(color => color.hex).join(', ')})`;
-    previewGradientOverlay.style.background = gradient;
-  }
+  if (mode !== 'original') previewWrap.classList.add(`preview-${mode}`);
+  if (mode === 'gradient') updateColorGrade();
 }
 
 document.querySelectorAll('.preview-mode').forEach(button => {
@@ -791,6 +814,7 @@ document.querySelectorAll('.preview-mode').forEach(button => {
 });
 
 function analyzeImageCharacter(image) {
+  if (!image.naturalWidth) return;
   const canvas = document.createElement('canvas');
   const size = 120;
   canvas.width = size;
@@ -798,38 +822,25 @@ function analyzeImageCharacter(image) {
   const context = canvas.getContext('2d', { willReadFrequently: true });
   context.drawImage(image, 0, 0, size, size);
 
-  let red = 0, green = 0, blue = 0;
-  let luminanceTotal = 0;
-  let saturationTotal = 0;
-  let warm = 0;
-  let cool = 0;
-  let chromatic = 0;
-
   const pixels = context.getImageData(0, 0, size, size).data;
-  const count = pixels.length / 4;
+  let red = 0, green = 0, blue = 0, saturationTotal = 0, luminanceTotal = 0;
+  let warm = 0, cool = 0, chromatic = 0;
   const luminanceValues = [];
+  const count = pixels.length / 4;
 
   for (let index = 0; index < pixels.length; index += 4) {
-    const r = pixels[index];
-    const g = pixels[index + 1];
-    const b = pixels[index + 2];
-    red += r;
-    green += g;
-    blue += b;
-
+    const r = pixels[index], g = pixels[index + 1], b = pixels[index + 2];
+    red += r; green += g; blue += b;
     const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
     luminanceValues.push(luminance);
     luminanceTotal += luminance;
 
-    const max = Math.max(r, g, b);
-    const min = Math.min(r, g, b);
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
     const saturation = max === 0 ? 0 : (max - min) / max;
     saturationTotal += saturation;
-
-    const hueResult = rgbToHsl(r, g, b);
-    if (hueResult[1] > 12) chromatic++;
-    if (hueResult[0] <= 70 || hueResult[0] >= 300) warm++;
-    else cool++;
+    const hsl = rgbToHsl(r, g, b);
+    if (hsl[1] > 12) chromatic++;
+    if (hsl[0] <= 70 || hsl[0] >= 300) warm++; else cool++;
   }
 
   const averageRgb = [Math.round(red / count), Math.round(green / count), Math.round(blue / count)];
@@ -837,11 +848,9 @@ function analyzeImageCharacter(image) {
   const averageHsl = rgbToHsl(...averageRgb);
   const averageLuminance = luminanceTotal / count;
   const averageSaturation = Math.round((saturationTotal / count) * 100);
-
   let variance = 0;
   luminanceValues.forEach(value => { variance += (value - averageLuminance) ** 2; });
-  const contrast = Math.round(Math.sqrt(variance / luminanceValues.length) * 100 * 2);
-  const boundedContrast = Math.max(0, Math.min(100, contrast));
+  const contrast = Math.max(0, Math.min(100, Math.round(Math.sqrt(variance / luminanceValues.length) * 200)));
 
   document.querySelector('#averageColorSwatch').style.background = averageHex;
   document.querySelector('#averageColorValue').textContent = averageHex;
@@ -856,12 +865,10 @@ function analyzeImageCharacter(image) {
     <div class="character-row"><span>Chromatic</span><i style="width:${chromaticPercent}%"></i><b>${chromaticPercent}%</b></div>
     <div class="character-row"><span>Warmth</span><i style="width:${warmPercent}%"></i><b>${warmPercent}%</b></div>`;
 
-  let contrastLabel = 'Soft';
-  if (boundedContrast >= 55) contrastLabel = 'Striking';
-  else if (boundedContrast >= 35) contrastLabel = 'Moderate';
-  document.querySelector('#contrastRangeLabel').textContent = `${contrastLabel} · ${boundedContrast}%`;
+  const contrastLabel = contrast >= 55 ? 'Striking' : contrast >= 35 ? 'Moderate' : 'Soft';
+  document.querySelector('#contrastRangeLabel').textContent = `${contrastLabel} · ${contrast}%`;
   document.querySelectorAll('#contrastScale i').forEach((bar, index) => {
-    bar.style.opacity = index <= Math.round(boundedContrast / 20) ? '1' : '.18';
+    bar.style.opacity = index <= Math.round(contrast / 20) ? '1' : '.18';
   });
 }
 
@@ -872,7 +879,6 @@ function rgbToHsl(r, g, b) {
   const l = (max + min) / 2;
   const delta = max - min;
   const s = delta === 0 ? 0 : delta / (1 - Math.abs(2 * l - 1));
-
   if (delta !== 0) {
     if (max === r) h = 60 * (((g - b) / delta) % 6);
     else if (max === g) h = 60 * ((b - r) / delta + 2);
@@ -893,3 +899,19 @@ function nameHslColor(h, s, l) {
   if (h < 345) return 'Pink';
   return 'Red';
 }
+
+// Attach live input/change listeners to all custom color-grade controls and restore reset behavior.
+['gradeHueInput','gradeSaturationInput','gradeBrightnessInput','gradeContrastInput','gradeOverlayInput','gradeOverlayHueInput'].forEach(id => {
+  document.querySelector(`#${id}`).addEventListener('input', updateColorGrade);
+});
+document.querySelector('#gradeDirectionInput').addEventListener('change', updateColorGrade);
+document.querySelector('#resetColorGrade').addEventListener('click', () => {
+  document.querySelector('#gradeHueInput').value = '0';
+  document.querySelector('#gradeSaturationInput').value = '100';
+  document.querySelector('#gradeBrightnessInput').value = '100';
+  document.querySelector('#gradeContrastInput').value = '100';
+  document.querySelector('#gradeOverlayInput').value = '35';
+  document.querySelector('#gradeOverlayHueInput').value = '210';
+  document.querySelector('#gradeDirectionInput').value = '135deg';
+  updateColorGrade();
+});

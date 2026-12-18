@@ -81,7 +81,37 @@
               <button class="preview-mode" type="button" data-mode="sepia">Sepia</button>
               <button class="preview-mode" type="button" data-mode="warm">Warm</button>
               <button class="preview-mode" type="button" data-mode="cool">Cool</button>
-              <button class="preview-mode" type="button" data-mode="gradient">Gradient</button>
+              <button class="preview-mode" type="button" data-mode="gradient">Color grade</button>
+            </div>
+
+            <div class="color-grade-controls" id="colorGradeControls" hidden>
+              <label>Hue <output id="gradeHueOutput">0°</output>
+                <input id="gradeHueInput" type="range" min="-180" max="180" value="0">
+              </label>
+              <label>Saturation <output id="gradeSaturationOutput">100%</output>
+                <input id="gradeSaturationInput" type="range" min="0" max="200" value="100">
+              </label>
+              <label>Brightness <output id="gradeBrightnessOutput">100%</output>
+                <input id="gradeBrightnessInput" type="range" min="50" max="150" value="100">
+              </label>
+              <label>Contrast <output id="gradeContrastOutput">100%</output>
+                <input id="gradeContrastInput" type="range" min="50" max="150" value="100">
+              </label>
+              <label>Overlay <output id="gradeOverlayOutput">35%</output>
+                <input id="gradeOverlayInput" type="range" min="0" max="100" value="35">
+              </label>
+              <label>Overlay hue <output id="gradeOverlayHueOutput">210°</output>
+                <input id="gradeOverlayHueInput" type="range" min="0" max="360" value="210">
+              </label>
+              <label>Direction
+                <select id="gradeDirectionInput">
+                  <option value="135deg">Diagonal</option>
+                  <option value="90deg">Horizontal</option>
+                  <option value="0deg">Vertical</option>
+                  <option value="180deg">Reverse vertical</option>
+                </select>
+              </label>
+              <button class="grade-reset-button" id="resetColorGrade" type="button">Reset grade</button>
             </div>
           </section>
 
