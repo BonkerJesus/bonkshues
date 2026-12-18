@@ -1,0 +1,766 @@
+const imageInput = document.querySelector('#imageInput');
+const dropzone = document.querySelector('#dropzone');
+const dropzoneEmpty = document.querySelector('#dropzoneEmpty');
+const previewWrap = document.querySelector('#previewWrap');
+const previewImage = document.querySelector('#previewImage');
+const analyzeButton = document.querySelector('#analyzeButton');
+const colorCount = document.querySelector('#colorCount');
+const countOutput = document.querySelector('#countOutput');
+const status = document.querySelector('#status');
+const emptyState = document.querySelector('#emptyState');
+const paletteView = document.querySelector('#paletteView');
+const paletteStrip = document.querySelector('#paletteStrip');
+const colorList = document.querySelector('#colorList');
+const exportButton = document.querySelector('#exportButton');
+const toast = document.querySelector('#toast');
+const savePaletteButton = document.querySelector('#savePaletteButton');
+const saveDialog = document.querySelector('#saveDialog');
+const paletteNameInput = document.querySelector('#paletteNameInput');
+const confirmSaveButton = document.querySelector('#confirmSaveButton');
+const cancelSaveButton = document.querySelector('#cancelSaveButton');
+const libraryButton = document.querySelector('#libraryButton');
+const libraryDialog = document.querySelector('#libraryDialog');
+const closeLibraryButton = document.querySelector('#closeLibraryButton');
+const libraryGrid = document.querySelector('#libraryGrid');
+const eyedropperButton = document.querySelector('#eyedropperButton');
+const customColorValue = document.querySelector('#customColorValue');
+const pickedColorsList = document.querySelector('#pickedColorsList');
+const clearPickedColors = document.querySelector('#clearPickedColors');
+const universalEyedropperButton = document.querySelector('#universalEyedropperButton');
+const universalColorValue = document.querySelector('#universalColorValue');
+const universalPickedColorsList = document.querySelector('#universalPickedColorsList');
+const clearUniversalColors = document.querySelector('#clearUniversalColors');
+
+let selectedFile = null;
+let currentData = null;
+let displayedNaturalWidth = null;
+let displayedNaturalHeight = null;
+let eyedropperActive = false;
+let pickedColors = [];
+let eyedropperMode = null;
+let universalPickedColors = [];
+
+colorCount.addEventListener('input', () => {
+  countOutput.value = String(colorCount.value).padStart(2, '0');
+  countOutput.textContent = String(colorCount.value).padStart(2, '0');
+});
+
+imageInput.addEventListener('change', event => chooseFile(event.target.files[0]));
+
+dropzone.addEventListener('click', event => {
+  if (!previewWrap.hidden && event.target !== previewImage && !event.target.closest('.replace-button')) return;
+  if (previewWrap.hidden || event.target.closest('.replace-button')) imageInput.click();
+});
+
+dropzone.addEventListener('dragover', event => {
+  event.preventDefault();
+  dropzone.classList.add('dragging');
+});
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragging'));
+dropzone.addEventListener('drop', event => {
+  event.preventDefault();
+  dropzone.classList.remove('dragging');
+  chooseFile(event.dataTransfer.files[0]);
+});
+
+function resizeImagePanel() {
+  if (!displayedNaturalWidth || !displayedNaturalHeight) return;
+
+  const panelWidth = dropzone.clientWidth;
+  if (!panelWidth) return;
+
+  const exactHeight = panelWidth * (displayedNaturalHeight / displayedNaturalWidth);
+  const minimumHeight = window.innerWidth <= 760 ? 220 : 180;
+  dropzone.style.height = `${Math.round(Math.max(minimumHeight, exactHeight))}px`;
+}
+
+window.addEventListener('resize', resizeImagePanel);
+
+function greatestCommonDivisor(a, b) {
+  return b === 0 ? a : greatestCommonDivisor(b, a % b);
+}
+
+function chooseFile(file) {
+  if (!file || !file.type.startsWith('image/')) return;
+  selectedFile = file;
+  pickedColors = [];
+  renderPickedColors();
+
+  const objectUrl = URL.createObjectURL(file);
+  previewImage.onload = () => {
+    const naturalWidth = previewImage.naturalWidth;
+    const naturalHeight = previewImage.naturalHeight;
+    const divisor = greatestCommonDivisor(naturalWidth, naturalHeight);
+    const ratioWidth = naturalWidth / divisor;
+    const ratioHeight = naturalHeight / divisor;
+
+    const gcd = greatestCommonDivisor(naturalWidth, naturalHeight);
+    const exactRatioWidth = naturalWidth / gcd;
+    const exactRatioHeight = naturalHeight / gcd;
+    const aspectValue = (naturalWidth / naturalHeight).toFixed(4);
+    imageMeta.textContent = `${naturalWidth} × ${naturalHeight} px  ·  ${exactRatioWidth}:${exactRatioHeight}  ·  ${aspectValue}`;
+    imageMeta.hidden = false;
+
+    displayedNaturalWidth = naturalWidth;
+    displayedNaturalHeight = naturalHeight;
+    resizeImagePanel();
+  };
+
+  previewImage.src = objectUrl;
+  document.querySelector('#resultImage')?.setAttribute('src', previewImage.src);
+  dropzoneEmpty.hidden = true;
+  previewWrap.hidden = false;
+  analyzeButton.disabled = false;
+  eyedropperButton.disabled = false;
+  universalEyedropperButton.disabled = false;
+}
+
+analyzeButton.addEventListener('click', async () => {
+  if (!selectedFile) return;
+  const form = new FormData();
+  form.append('image', selectedFile);
+  form.append('count', colorCount.value);
+
+  status.className = 'status loading';
+  status.innerHTML = '<i></i> Analyzing';
+  analyzeButton.disabled = true;
+
+  try {
+    const response = await fetch('/api/analyze', { method: 'POST', body: form });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Analysis failed');
+    currentData = data;
+    renderPalette(data);
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    analyzeButton.disabled = false;
+    status.className = 'status';
+    status.innerHTML = '<i></i> Complete';
+  }
+});
+
+function renderPalette(data) {
+  emptyState.hidden = true;
+  paletteView.hidden = false;
+  exportButton.disabled = false;
+  document.querySelector('#savePaletteButton')?.removeAttribute('disabled');
+
+  paletteStrip.innerHTML = '';
+  colorList.innerHTML = '';
+  data.colors.forEach((color, index) => {
+    const swatch = document.createElement('button');
+    swatch.className = 'palette-swatch';
+    swatch.style.background = color.hex;
+    swatch.title = `Copy ${color.hex}`;
+    swatch.addEventListener('click', () => copyText(color.hex));
+    paletteStrip.appendChild(swatch);
+
+    const item = document.createElement('article');
+    item.className = 'color-item';
+    item.innerHTML = `<strong>${color.hex.toUpperCase()}</strong><span>RGB ${color.rgb.join(', ')} · ${color.percentage}% · ${color.name}</span>`;
+    item.addEventListener('click', () => copyText(color.hex));
+    colorList.appendChild(item);
+  });
+
+  // Adjust list to palette size on wide screens; CSS grid can handle extras.
+  document.querySelectorAll('.color-item').forEach((item, index) => {
+    item.style.borderRight = index === data.colors.length - 1 ? '0' : '';
+  });
+
+  const hueList = data.analysis.hueFamilies.slice(0, 5);
+  document.querySelector('#dominantHue').textContent = data.analysis.dominantHue;
+  document.querySelector('#hueBars').innerHTML = hueList.map(hue => `
+    <div class="hue-row"><span>${hue.name}</span><i style="width:${hue.percentage}%"></i><b>${hue.percentage}%</b></div>
+  `).join('');
+
+  const warm = data.analysis.temperature.warm;
+  const cool = data.analysis.temperature.cool;
+  document.querySelector('#temperatureLabel').textContent = warm >= cool ? 'Warm' : 'Cool';
+  document.querySelector('#warmBar').style.width = `${warm}%`;
+  document.querySelector('#coolBar').style.width = `${cool}%`;
+
+  document.querySelector('#contrastHint').textContent = data.analysis.contrastHint;
+  const values = data.analysis.value;
+  document.querySelector('#valueBars').innerHTML = `
+    <i class="value-bar" title="Dark ${values.dark}%" style="height:${Math.max(8, values.dark)}%"></i>
+    <i class="value-bar" title="Midtone ${values.midtone}%" style="height:${Math.max(8, values.midtone)}%"></i>
+    <i class="value-bar" title="Light ${values.light}%" style="height:${Math.max(8, values.light)}%"></i>`;
+
+  const colors = data.colors.map(color => color.hex);
+  const gradient = `linear-gradient(135deg, ${colors.join(', ')})`;
+  document.querySelector('#gradientPreview').style.background = gradient;
+  document.querySelector('#gradientCode').textContent = gradient;
+  document.querySelector('#copyGradient').onclick = () => copyText(`background: ${gradient};`);
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast(`Copied ${text}`);
+  } catch (_) {
+    showToast('Copy unavailable');
+  }
+}
+
+function showToast(message) {
+  toast.textContent = message;
+  toast.classList.add('show');
+  clearTimeout(showToast.timer);
+  showToast.timer = setTimeout(() => toast.classList.remove('show'), 1800);
+}
+
+exportButton.addEventListener('click', () => {
+  if (!currentData) return;
+  const exportData = { ...currentData, pickedColors: [...pickedColors] };
+  delete exportData.universalPickedColors;
+  const payload = JSON.stringify(exportData, null, 2);
+  const blob = new Blob([payload], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'bonks-hues-palette.json';
+  link.click();
+  URL.revokeObjectURL(url);
+});
+
+savePaletteButton?.addEventListener('click', () => {
+  if (!currentData || !selectedFile) return;
+  paletteNameInput.value = '';
+  saveDialog.showModal();
+  paletteNameInput.focus();
+});
+
+cancelSaveButton?.addEventListener('click', event => {
+  event.preventDefault();
+  saveDialog.close();
+});
+
+confirmSaveButton?.addEventListener('click', async event => {
+  event.preventDefault();
+  const name = paletteNameInput.value.trim();
+  if (!name) {
+    paletteNameInput.focus();
+    return;
+  }
+
+  const paletteToSave = { ...currentData, pickedColors: [...pickedColors] };
+  delete paletteToSave.universalPickedColors;
+  const form = new FormData();
+  form.append('image', selectedFile);
+  form.append('palette', JSON.stringify(paletteToSave));
+  form.append('name', name);
+
+  try {
+    const response = await fetch('/api/palettes/save', { method: 'POST', body: form });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Could not save palette');
+    saveDialog.close();
+    showToast('Palette and image saved');
+  } catch (error) {
+    showToast(error.message);
+  }
+});
+
+libraryButton?.addEventListener('click', openLibrary);
+closeLibraryButton?.addEventListener('click', () => libraryDialog.close());
+
+async function openLibrary() {
+  libraryGrid.innerHTML = '<p>Loading…</p>';
+  libraryDialog.showModal();
+  try {
+    const response = await fetch('/api/palettes');
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Could not load library');
+
+    if (!data.palettes.length) {
+      libraryGrid.innerHTML = '<p>No saved palettes yet.</p>';
+      return;
+    }
+
+    libraryGrid.innerHTML = data.palettes.map(item => {
+      const palette = JSON.parse(item.palette_json);
+      const colors = palette.colors.map(color => `<i style="flex:1;background:${color.hex}"></i>`).join('');
+      return `
+        <article class="library-card" data-id="${item.id}">
+          <img class="library-card-image" src="/static/uploads/${item.image_filename}" alt="${item.name}">
+          <div class="library-card-body">
+            <strong>${escapeHtml(item.name)}</strong>
+            <div class="library-card-colors">${colors}</div>
+            <div class="library-card-actions">
+              <button type="button" data-action="load">More</button>
+              <button type="button" data-action="delete">Delete</button>
+            </div>
+          </div>
+        </article>`;
+    }).join('');
+
+    libraryGrid.querySelectorAll('.library-card').forEach(card => {
+      card.querySelector('[data-action="load"]').addEventListener('click', () => loadSavedPalette(card.dataset.id));
+      card.querySelector('[data-action="delete"]').addEventListener('click', () => deleteSavedPalette(card.dataset.id));
+    });
+  } catch (error) {
+    libraryGrid.innerHTML = `<p>${escapeHtml(error.message)}</p>`;
+  }
+}
+
+async function loadSavedPalette(id) {
+  try {
+    const response = await fetch(`/api/palettes/${id}`);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Could not open palette');
+
+    const imageResponse = await fetch(data.image_url);
+    const imageBlob = await imageResponse.blob();
+    const imageFile = new File([imageBlob], data.image_filename, { type: imageBlob.type });
+    chooseFile(imageFile);
+    pickedColors = Array.isArray(data.palette.pickedColors) ? [...data.palette.pickedColors] : [];
+    renderPickedColors();
+    currentData = data.palette;
+    renderPalette(data.palette);
+    document.querySelector('#savePaletteButton')?.removeAttribute('disabled');
+    libraryDialog.close();
+    showToast('Analyzing saved image…');
+
+    requestAnimationFrame(() => analyzeButton.click());
+  } catch (error) {
+    showToast(error.message);
+  }
+}
+
+async function deleteSavedPalette(id) {
+  try {
+    const response = await fetch(`/api/palettes/${id}/delete`, { method: 'POST' });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Could not delete palette');
+    openLibrary();
+  } catch (error) {
+    showToast(error.message);
+  }
+}
+
+function escapeHtml(value) {
+  const element = document.createElement('span');
+  element.textContent = value;
+  return element.innerHTML;
+}
+
+document.querySelector('#themeButton').addEventListener('click', () => {
+  document.body.classList.toggle('dark');
+});
+
+function toggleEyedropperMode(mode) {
+  if (mode === 'z' && eyedropperButton.disabled) return;
+  if (mode === 'x' && universalEyedropperButton.disabled) return;
+
+  const nextMode = eyedropperMode === mode ? null : mode;
+  eyedropperMode = nextMode;
+  eyedropperActive = nextMode !== null;
+
+  eyedropperButton.classList.toggle('active', nextMode === 'z');
+  universalEyedropperButton.classList.toggle('active', nextMode === 'x');
+  previewWrap.classList.toggle('eyedropper-active', eyedropperActive);
+
+  if (nextMode === 'z') showToast('Z eyedropper: click this image');
+  else if (nextMode === 'x') showToast('X universal eyedropper: click any image');
+  else showToast('Eyedropper off');
+}
+
+function toggleEyedropper() { toggleEyedropperMode('z'); }
+eyedropperButton?.addEventListener('click', () => toggleEyedropperMode('z'));
+universalEyedropperButton?.addEventListener('click', () => toggleEyedropperMode('x'));
+
+document.addEventListener('keydown', event => {
+  const key = event.key.toLowerCase();
+  if (!['z', 'x'].includes(key) || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+
+  const target = event.target;
+  if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || target.isContentEditable) return;
+
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  toggleEyedropperMode(key);
+});
+
+previewImage.addEventListener('click', async event => {
+  event.preventDefault();
+  event.stopPropagation();
+  if (!eyedropperActive || !selectedFile) return;
+
+  const rect = previewImage.getBoundingClientRect();
+  const scale = Math.min(rect.width / previewImage.naturalWidth, rect.height / previewImage.naturalHeight);
+  const renderedWidth = previewImage.naturalWidth * scale;
+  const renderedHeight = previewImage.naturalHeight * scale;
+  const offsetX = (rect.width - renderedWidth) / 2;
+  const offsetY = (rect.height - renderedHeight) / 2;
+  const localX = event.clientX - rect.left - offsetX;
+  const localY = event.clientY - rect.top - offsetY;
+
+  if (localX < 0 || localY < 0 || localX > renderedWidth || localY > renderedHeight) return;
+
+  const sourceX = Math.max(0, Math.min(previewImage.naturalWidth - 1, Math.floor(localX / scale)));
+  const sourceY = Math.max(0, Math.min(previewImage.naturalHeight - 1, Math.floor(localY / scale)));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = previewImage.naturalWidth;
+  canvas.height = previewImage.naturalHeight;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  context.drawImage(previewImage, 0, 0);
+  const [r, g, b] = context.getImageData(sourceX, sourceY, 1, 1).data;
+  const hex = rgbToHex(r, g, b);
+
+  if (eyedropperMode === 'z') addPickedColor(hex);
+  if (eyedropperMode === 'x') addUniversalPickedColor(hex);
+
+  eyedropperMode = null;
+  eyedropperActive = false;
+  eyedropperButton.classList.remove('active');
+  universalEyedropperButton.classList.remove('active');
+  previewWrap.classList.remove('eyedropper-active');
+});
+
+function rgbToHex(r, g, b) {
+  const toHex = value => value.toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`.toUpperCase();
+}
+
+function renderPickedColors(lastPicked) {
+  if (!pickedColors.length) {
+    pickedColorsList.innerHTML = '<p>Use the eyedropper on the image to add colors.</p>';
+    customColorValue.textContent = 'Select from image';
+    return;
+  }
+
+  pickedColorsList.innerHTML = pickedColors.map((color, index) => `
+    <div class="picked-color" data-index="${index}">
+      <button class="picked-color-copy" type="button" data-color="${color}" title="Copy ${color}">
+        <i style="background:${color}"></i><code>${color}</code>
+      </button>
+      <button class="picked-color-remove" type="button" data-index="${index}" aria-label="Remove ${color}" title="Remove ${color}">×</button>
+    </div>
+  `).join('');
+
+  pickedColorsList.querySelectorAll('.picked-color-copy').forEach(item => {
+    item.addEventListener('click', () => copyText(item.dataset.color));
+  });
+  pickedColorsList.querySelectorAll('.picked-color-remove').forEach(item => {
+    item.addEventListener('click', () => {
+      pickedColors.splice(Number(item.dataset.index), 1);
+      renderPickedColors();
+      showToast('Picked color removed');
+    });
+  });
+  customColorValue.textContent = lastPicked || pickedColors[pickedColors.length - 1];
+}
+
+function addPickedColor(hex) {
+  if (!pickedColors.includes(hex)) pickedColors.push(hex);
+  renderPickedColors(hex);
+  showToast(`Picked ${hex}`);
+}
+
+clearPickedColors.addEventListener('click', () => {
+  pickedColors = [];
+  renderPickedColors();
+});
+
+function renderUniversalPickedColors(lastPicked) {
+  if (!universalPickedColors.length) {
+    universalPickedColorsList.innerHTML = '<p>Use the eyedropper on the image to add universal colors.</p>';
+    universalColorValue.textContent = 'Select from image';
+    return;
+  }
+
+  universalPickedColorsList.innerHTML = universalPickedColors.map((color, index) => `
+    <div class="picked-color" data-index="${index}">
+      <button class="picked-color-copy" type="button" data-color="${color}" title="Copy ${color}">
+        <i style="background:${color}"></i><code>${color}</code>
+      </button>
+      <button class="picked-color-remove" type="button" data-index="${index}" aria-label="Remove ${color}" title="Remove ${color}">×</button>
+    </div>
+  `).join('');
+
+  universalPickedColorsList.querySelectorAll('.picked-color-copy').forEach(item => {
+    item.addEventListener('click', () => copyText(item.dataset.color));
+  });
+  universalPickedColorsList.querySelectorAll('.picked-color-remove').forEach(item => {
+    item.addEventListener('click', () => {
+      universalPickedColors.splice(Number(item.dataset.index), 1);
+      renderUniversalPickedColors();
+      showToast('Universal picked color removed');
+    });
+  });
+  universalColorValue.textContent = lastPicked || universalPickedColors[universalPickedColors.length - 1];
+}
+
+function addUniversalPickedColor(hex) {
+  if (!universalPickedColors.includes(hex)) universalPickedColors.push(hex);
+  renderUniversalPickedColors(hex);
+  showToast(`Picked ${hex}`);
+}
+
+clearUniversalColors.addEventListener('click', () => {
+  universalPickedColors = [];
+  renderUniversalPickedColors();
+});
+
+eyedropperButton?.addEventListener('click', () => {
+  if (eyedropperButton.disabled) return;
+  eyedropperActive = !eyedropperActive;
+  eyedropperButton.classList.toggle('active', eyedropperActive);
+  previewWrap.classList.toggle('eyedropper-active', eyedropperActive);
+  showToast(eyedropperActive ? 'Click the image to pick a color (Z to turn off)' : 'Eyedropper off');
+});
+
+document.addEventListener('keydown', event => {
+  if (event.key.toLowerCase() !== 'z' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+
+  const target = event.target;
+  if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || target.isContentEditable) return;
+
+  event.preventDefault();
+  toggleEyedropper();
+});
+
+previewImage.addEventListener('click', async event => {
+  event.preventDefault();
+  event.stopPropagation();
+  if (!eyedropperActive || !selectedFile) return;
+
+  const rect = previewImage.getBoundingClientRect();
+  const scale = Math.min(rect.width / previewImage.naturalWidth, rect.height / previewImage.naturalHeight);
+  const renderedWidth = previewImage.naturalWidth * scale;
+  const renderedHeight = previewImage.naturalHeight * scale;
+  const offsetX = (rect.width - renderedWidth) / 2;
+  const offsetY = (rect.height - renderedHeight) / 2;
+  const localX = event.clientX - rect.left - offsetX;
+  const localY = event.clientY - rect.top - offsetY;
+
+  if (localX < 0 || localY < 0 || localX > renderedWidth || localY > renderedHeight) return;
+
+  const sourceX = Math.max(0, Math.min(previewImage.naturalWidth - 1, Math.floor(localX / scale)));
+  const sourceY = Math.max(0, Math.min(previewImage.naturalHeight - 1, Math.floor(localY / scale)));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = previewImage.naturalWidth;
+  canvas.height = previewImage.naturalHeight;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  context.drawImage(previewImage, 0, 0);
+  const [r, g, b] = context.getImageData(sourceX, sourceY, 1, 1).data;
+  const hex = rgbToHex(r, g, b);
+
+  if (eyedropperMode === 'z') addPickedColor(hex);
+  if (eyedropperMode === 'x') addUniversalPickedColor(hex);
+
+  eyedropperMode = null;
+  eyedropperActive = false;
+  eyedropperButton.classList.remove('active');
+  universalEyedropperButton.classList.remove('active');
+  previewWrap.classList.remove('eyedropper-active');
+});
+
+const featureTabs = document.querySelectorAll('.feature-tab');
+const studioFeature = document.querySelector('#studioFeature');
+const harmonyFeature = document.querySelector('#harmonyFeature');
+
+featureTabs.forEach(tab => {
+  tab.addEventListener('click', () => {
+    const harmonyActive = tab.dataset.feature === 'harmony';
+    featureTabs.forEach(item => {
+      const active = item === tab;
+      item.classList.toggle('active', active);
+      item.setAttribute('aria-selected', String(active));
+    });
+    studioFeature.hidden = harmonyActive;
+    harmonyFeature.hidden = !harmonyActive;
+  });
+});
+
+let harmonyHue = 8;
+let harmonySaturation = 82;
+let harmonyLightness = 64;
+let harmonyType = 'complementary';
+
+const colorWheel = document.querySelector('#colorWheel');
+const wheelSelector = document.querySelector('#wheelSelector');
+const baseColorInput = document.querySelector('#baseColorInput');
+const baseColorValue = document.querySelector('#baseColorValue');
+const saturationInput = document.querySelector('#saturationInput');
+const saturationOutput = document.querySelector('#saturationOutput');
+const lightnessInput = document.querySelector('#lightnessInput');
+const lightnessOutput = document.querySelector('#lightnessOutput');
+const harmonicTriangle = document.querySelector('#harmonicTriangle');
+const triangleRule = document.querySelector('#triangleRule');
+
+function normalizeHue(hue) {
+  return ((hue % 360) + 360) % 360;
+}
+
+function hexToHsl(hex) {
+  const [r, g, b] = hexToRgb(hex);
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  let h = 0;
+  let s = 0;
+  const l = (max + min) / 2;
+  const delta = max - min;
+
+  if (delta !== 0) {
+    s = delta / (1 - Math.abs(2 * l - 1));
+    if (max === rn) h = 60 * (((gn - bn) / delta) % 6);
+    else if (max === gn) h = 60 * ((bn - rn) / delta + 2);
+    else h = 60 * ((rn - gn) / delta + 4);
+  }
+
+  return [normalizeHue(Math.round(h)), Math.round(s * 100), Math.round(l * 100)];
+}
+
+function hslToHex(h, s, l) {
+  h = normalizeHue(h);
+  s = Math.max(0, Math.min(100, s)) / 100;
+  l = Math.max(0, Math.min(100, l)) / 100;
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = l - c / 2;
+  let r = 0, g = 0, b = 0;
+
+  if (h < 60) [r, g, b] = [c, x, 0];
+  else if (h < 120) [r, g, b] = [x, c, 0];
+  else if (h < 180) [r, g, b] = [0, c, x];
+  else if (h < 240) [r, g, b] = [0, x, c];
+  else if (h < 300) [r, g, b] = [x, 0, c];
+  else [r, g, b] = [c, 0, x];
+
+  const toHex = value => Math.round((value + m) * 255).toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`.toUpperCase();
+}
+
+function hexToRgb(hex) {
+  const value = hex.replace('#', '');
+  return [parseInt(value.slice(0, 2), 16), parseInt(value.slice(2, 4), 16), parseInt(value.slice(4, 6), 16)];
+}
+
+function generateHarmonyColors() {
+  const h = harmonyHue;
+  const s = harmonySaturation;
+  const l = harmonyLightness;
+
+  if (harmonyType === 'analogous') {
+    return [-60, -30, 0, 30, 60].map(offset => hslToHex(h + offset, s, l));
+  }
+  if (harmonyType === 'triadic' || harmonyType === 'triangle') {
+    return [0, 120, 240].map(offset => hslToHex(h + offset, s, l));
+  }
+  if (harmonyType === 'split') {
+    return [0, 150, 210, 150, 210].map((offset, index) => hslToHex(h + offset, s, index > 2 ? Math.max(20, l - 12) : l));
+  }
+  if (harmonyType === 'tetradic') {
+    return [0, 60, 180, 240, 300].map(offset => hslToHex(h + offset, s, l));
+  }
+  if (harmonyType === 'monochromatic') {
+    return [l - 28, l - 14, l, l + 14, l + 28].map(light => hslToHex(h, s, light));
+  }
+  return [0, 180, 0, 180, 0].map((offset, index) => hslToHex(h + offset, s, index === 2 || index === 4 ? Math.max(20, l - 14) : l));
+}
+
+function updateHarmonyWheelPosition() {
+  const angle = harmonyHue * Math.PI / 180;
+  const radius = harmonySaturation / 100 * 47;
+  const left = 50 + Math.sin(angle) * radius;
+  const top = 50 - Math.cos(angle) * radius;
+  wheelSelector.style.left = `${left}%`;
+  wheelSelector.style.top = `${top}%`;
+}
+
+function renderHarmony() {
+  const baseHex = hslToHex(harmonyHue, harmonySaturation, harmonyLightness);
+  baseColorInput.value = baseHex.toLowerCase();
+  baseColorValue.textContent = baseHex;
+  saturationInput.value = String(harmonySaturation);
+  saturationOutput.textContent = `${harmonySaturation}%`;
+  lightnessInput.value = String(harmonyLightness);
+  lightnessOutput.textContent = `${harmonyLightness}%`;
+  wheelSelector.style.setProperty('--wheel-base', baseHex);
+  wheelSelector.style.background = baseHex;
+  updateHarmonyWheelPosition();
+
+  const triangleActive = harmonyType === 'triangle';
+  harmonicTriangle.classList.toggle('active', triangleActive);
+  triangleRule.hidden = !triangleActive;
+  if (triangleActive) harmonicTriangle.style.transform = `rotate(${harmonyHue}deg)`;
+
+  const colors = generateHarmonyColors();
+  const preview = document.querySelector('#harmonyPalettePreview');
+  preview.innerHTML = colors.map(color => `<button class="harmony-swatch" type="button" data-color="${color}" style="background:${color}" title="Copy ${color}" aria-label="Copy ${color}"></button>`).join('');
+  preview.querySelectorAll('.harmony-swatch').forEach(item => item.addEventListener('click', () => copyText(item.dataset.color)));
+
+  document.querySelector('#harmonyColorList').innerHTML = colors.map(color => `
+    <button class="harmony-color-item" type="button" data-color="${color}" title="Copy ${color}">
+      <i style="background:${color}"></i><code>${color}</code>
+    </button>
+  `).join('');
+  document.querySelector('#harmonyColorList').querySelectorAll('.harmony-color-item').forEach(item => item.addEventListener('click', () => copyText(item.dataset.color)));
+
+  const gradient = `linear-gradient(135deg, ${colors.join(', ')})`;
+  document.querySelector('#harmonyGradientPreview').style.background = gradient;
+  document.querySelector('#harmonyGradientCode').textContent = gradient;
+  document.querySelector('#copyHarmonyPalette').onclick = () => copyText(colors.join(', '));
+  document.querySelector('#copyHarmonyGradient').onclick = () => copyText(`background: ${gradient};`);
+}
+
+function pickFromWheel(event) {
+  const rect = colorWheel.getBoundingClientRect();
+  const dx = event.clientX - (rect.left + rect.width / 2);
+  const dy = event.clientY - (rect.top + rect.height / 2);
+  const radius = rect.width / 2 - 8;
+  const distance = Math.sqrt(dx * dx + dy * dy);
+
+  if (distance < 2) {
+    harmonySaturation = 0;
+  } else {
+    harmonyHue = normalizeHue(Math.round(Math.atan2(dx, -dy) * 180 / Math.PI));
+    harmonySaturation = Math.round(Math.min(1, distance / radius) * 100);
+  }
+  renderHarmony();
+}
+
+let wheelDragging = false;
+colorWheel.addEventListener('pointerdown', event => {
+  wheelDragging = true;
+  try { colorWheel.setPointerCapture(event.pointerId); } catch (_) {}
+  pickFromWheel(event);
+});
+colorWheel.addEventListener('pointermove', event => { if (wheelDragging) pickFromWheel(event); });
+colorWheel.addEventListener('pointerup', () => { wheelDragging = false; });
+colorWheel.addEventListener('pointercancel', () => { wheelDragging = false; });
+
+baseColorInput.addEventListener('input', () => {
+  [harmonyHue, harmonySaturation, harmonyLightness] = hexToHsl(baseColorInput.value);
+  renderHarmony();
+});
+saturationInput.addEventListener('input', () => { harmonySaturation = Number(saturationInput.value); renderHarmony(); });
+lightnessInput.addEventListener('input', () => { harmonyLightness = Number(lightnessInput.value); renderHarmony(); });
+
+colorWheel.addEventListener('keydown', event => {
+  if (!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)) return;
+  event.preventDefault();
+  if (event.key === 'ArrowLeft') harmonyHue = normalizeHue(harmonyHue - 2);
+  if (event.key === 'ArrowRight') harmonyHue = normalizeHue(harmonyHue + 2);
+  if (event.key === 'ArrowUp') harmonySaturation = Math.min(100, harmonySaturation + 2);
+  if (event.key === 'ArrowDown') harmonySaturation = Math.max(0, harmonySaturation - 2);
+  renderHarmony();
+});
+
+document.querySelectorAll('.harmony-type').forEach(button => {
+  button.addEventListener('click', () => {
+    document.querySelectorAll('.harmony-type').forEach(item => item.classList.remove('active'));
+    button.classList.add('active');
+    harmonyType = button.dataset.harmony;
+    renderHarmony();
+  });
+});
+
+renderHarmony();
