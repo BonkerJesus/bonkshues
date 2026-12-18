@@ -34,6 +34,7 @@
   <div class="feature-tabs" role="tablist" aria-label="Website features">
     <button class="feature-tab active" type="button" data-feature="studio" role="tab" aria-selected="true">Palette studio</button>
     <button class="feature-tab" type="button" data-feature="harmony" role="tab" aria-selected="false">Harmony wheel</button>
+    <button class="feature-tab community-feature-tab" type="button" data-feature="community" role="tab" aria-selected="false">Community</button>
   </div>
 
   <main>
@@ -305,6 +306,69 @@
             <div class="harmony-gradient-preview" id="harmonyGradientPreview"></div>
             <code id="harmonyGradientCode"></code>
           </article>
+        </div>
+      </section>
+    </div>
+
+    <div class="community-feature" id="communityFeature" hidden>
+      <section class="hero community-hero">
+        <div class="hero-copy">
+          <p class="eyebrow"><span></span> Community input</p>
+          <h1>Share ideas.<br>Shape <em>Bonks Hues.</em></h1>
+        </div>
+        <p class="hero-description">Post color discoveries, artist recommendations, feature ideas, or feedback for the community.</p>
+      </section>
+
+      <section class="community-section">
+        <aside class="community-sidebar">
+          <div class="control-heading">
+            <span>01</span>
+            <h2>Explore</h2>
+          </div>
+          <div class="community-categories" id="communityCategories">
+            <button class="community-category active" type="button" data-category="all">All posts</button>
+            <button class="community-category" type="button" data-category="recommendation">Recommendations</button>
+            <button class="community-category" type="button" data-category="palette">Palette ideas</button>
+            <button class="community-category" type="button" data-category="feedback">Website feedback</button>
+            <button class="community-category" type="button" data-category="artist">Artist notes</button>
+          </div>
+        </aside>
+
+        <div class="community-main">
+          <div class="community-composer">
+            <div class="community-composer-heading">
+              <div class="control-heading">
+                <span>02</span>
+                <h2>Write to the community</h2>
+              </div>
+              <small id="communityPostCount">0 posts</small>
+            </div>
+
+            {% if username %}
+              <form id="communityPostForm">
+                <input id="communityPostTitle" type="text" maxlength="80" placeholder="Post title" required>
+                <textarea id="communityPostBody" maxlength="1000" rows="4" placeholder="Share a recommendation or idea…" required></textarea>
+                <div class="community-form-actions">
+                  <select id="communityPostCategory" aria-label="Post category">
+                    <option value="recommendation">Recommendation</option>
+                    <option value="palette">Palette idea</option>
+                    <option value="feedback">Website feedback</option>
+                    <option value="artist">Artist note</option>
+                  </select>
+                  <button class="community-post-button" type="submit">Post <span>→</span></button>
+                </div>
+              </form>
+            {% else %}
+              <div class="community-signin-prompt">
+                <p>Sign in to add a recommendation or start a conversation.</p>
+                <a class="account-button account-primary" href="{{ url_for('auth', mode='login') }}">Sign in</a>
+              </div>
+            {% endif %}
+          </div>
+
+          <div class="community-feed" id="communityFeed">
+            <p class="community-loading">Loading community posts…</p>
+          </div>
         </div>
       </section>
     </div>

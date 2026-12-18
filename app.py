@@ -75,6 +75,26 @@ def init_db():
                 FOREIGN KEY (user_id) REFERENCES users(id)
             )
         """)
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS community_posts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                body TEXT NOT NULL,
+                category TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        """)
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS community_likes (
+                post_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                PRIMARY KEY (post_id, user_id),
+                FOREIGN KEY (post_id) REFERENCES community_posts(id) ON DELETE CASCADE,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        """)
 
 
 init_db()
@@ -426,6 +446,146 @@ def save_edited_image():
         return jsonify({"id": cursor.lastrowid, "message": "Edited image saved", "image_url": url_for("static", filename=f"uploads/{filename}")})
     except Exception as exc:
         return jsonify({"error": f"Could not save edited image: {exc}"}), 400
+
+
+@app.post("/api/community/posts")
+def create_post():
+    user = current_user()
+    if not user:
+        return jsonify({"error": "Unauthorized"}), 401
+
+    title = request.form.get("title", "").strip()
+    body = request.form.get("body", "").strip()
+    category = request.form.get("category", "").strip()
+    if not title or not body or not category:
+        return jsonify({"error": "Title, body, and category are required."}), 400
+
+    try:
+        with get_db() as connection:
+            cursor = connection.execute(
+                "INSERT INTO community_posts (user_id, title, body, category) VALUES (?, ?, ?, ?)",
+                (user["id"], title, body, category),
+            )
+        return jsonify({"id": cursor.lastrowid, "message": "Post created"}), 201
+    except Exception as exc:
+        return jsonify({"error": f"Could not create post: {exc}"}), 400
+
+
+@app.get("/api/community/posts")
+def list_posts():
+    try:
+        with get_db() as connection:
+            posts = connection.execute("""
+                SELECT p.*, u.username,
+                       (SELECT COUNT(*) FROM community_likes l WHERE l.post_id = p.id) AS like_count
+                FROM community_posts p
+                JOIN users u ON p.user_id = u.id
+                ORDER BY p.created_at DESC
+            """).fetchall()
+
+            user = current_user()
+            liked_post_ids = set()
+            if user:
+                liked = connection.execute(
+                    "SELECT post_id FROM community_likes WHERE user_id = ?", (user["id"],)
+                ).fetchall()
+                liked_post_ids = {row["post_id"] for row in liked}
+
+        return jsonify([{
+            "id": post["id"],
+            "title": post["title"],
+            "body": post["body"],
+            "category": post["category"],
+            "createdAt": post["created_at"],
+            "author": post["username"],
+            "likes": post["like_count"],
+            "liked": post["id"] in liked_post_ids,
+        } for post in posts]), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.get("/api/community/posts/<int:post_id>")
+def get_post(post_id):
+    user = current_user()
+    try:
+        with get_db() as connection:
+            post = connection.execute(
+                "SELECT p.*, u.username FROM community_posts p JOIN users u ON p.user_id = u.id WHERE p.id = ?",
+                (post_id,),
+            ).fetchone()
+
+        if post is None:
+            return jsonify({"error": "Post not found"}), 404
+
+        liked = False
+        if user:
+            liked = get_db().execute(
+                "SELECT 1 FROM community_likes WHERE post_id = ? AND user_id = ?",
+                (post_id, user["id"]),
+            ).fetchone() is not None
+
+        return jsonify({
+            "id": post["id"],
+            "title": post["title"],
+            "body": post["body"],
+            "category": post["category"],
+            "createdAt": post["created_at"],
+            "author": post["username"],
+            "liked": liked,
+        }), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.post("/api/community/posts/<int:post_id>/like")
+def like_post(post_id):
+    user = current_user()
+    if not user:
+        return jsonify({"error": "Unauthorized"}), 401
+
+    try:
+        with get_db() as connection:
+            connection.execute(
+                "INSERT INTO community_likes (post_id, user_id) VALUES (?, ?)",
+                (post_id, user["id"]),
+            )
+        return jsonify({"message": "Post liked"}), 201
+    except sqlite3.IntegrityError:
+        return jsonify({"error": "You already liked this post"}), 409
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.post("/api/community/posts/<int:post_id>/unlike")
+def unlike_post(post_id):
+    user = current_user()
+    if not user:
+        return jsonify({"error": "Unauthorized"}), 401
+
+    try:
+        with get_db() as connection:
+            connection.execute(
+                "DELETE FROM community_likes WHERE post_id = ? AND user_id = ?",
+                (post_id, user["id"]),
+            )
+        return jsonify({"message": "Post unliked"}), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.get("/api/community/posts/<int:post_id>/likes")
+def get_post_likes(post_id):
+    try:
+        with get_db() as connection:
+            likes = connection.execute(
+                "SELECT u.id, u.username FROM community_likes l JOIN users u ON l.user_id = u.id WHERE l.post_id = ?",
+                (post_id,),
+            ).fetchall()
+
+        return jsonify([{"id": like["id"], "username": like["username"]} for like in likes]), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
 
 
 def current_user():

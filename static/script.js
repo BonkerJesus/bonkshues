@@ -565,17 +565,20 @@ previewImage.addEventListener('click', async event => {
 const featureTabs = document.querySelectorAll('.feature-tab');
 const studioFeature = document.querySelector('#studioFeature');
 const harmonyFeature = document.querySelector('#harmonyFeature');
+const communityFeature = document.querySelector('#communityFeature');
 
 featureTabs.forEach(tab => {
   tab.addEventListener('click', () => {
-    const harmonyActive = tab.dataset.feature === 'harmony';
+    const feature = tab.dataset.feature;
     featureTabs.forEach(item => {
       const active = item === tab;
       item.classList.toggle('active', active);
       item.setAttribute('aria-selected', String(active));
     });
-    studioFeature.hidden = harmonyActive;
-    harmonyFeature.hidden = !harmonyActive;
+    studioFeature.hidden = feature !== 'studio';
+    harmonyFeature.hidden = feature !== 'harmony';
+    communityFeature.hidden = feature !== 'community';
+    if (feature === 'community') loadCommunityPosts();
   });
 });
 
@@ -1002,3 +1005,116 @@ async function saveEditedImage() {
 
 document.querySelector('#downloadEditedImage')?.addEventListener('click', downloadEditedImage);
 document.querySelector('#saveEditedImage')?.addEventListener('click', saveEditedImage);
+
+let communityPosts = [];
+let activeCommunityCategory = 'all';
+
+async function loadCommunityPosts() {
+  const feed = document.querySelector('#communityFeed');
+  if (!feed) return;
+  feed.innerHTML = '<p class="community-loading">Loading community posts…</p>';
+
+  try {
+    const response = await fetch('/api/community/posts');
+    const posts = await response.json();
+    if (!response.ok) throw new Error(posts.error || 'Could not load community posts');
+    communityPosts = posts;
+    document.querySelector('#communityPostCount').textContent = `${posts.length} ${posts.length === 1 ? 'post' : 'posts'}`;
+    renderCommunityPosts();
+  } catch (error) {
+    feed.innerHTML = `<p class="community-empty">${escapeHtml(error.message)}</p>`;
+  }
+}
+
+function formatCommunityDate(value) {
+  const date = new Date(`${value}Z`);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function renderCommunityPosts() {
+  const feed = document.querySelector('#communityFeed');
+  const filtered = activeCommunityCategory === 'all'
+    ? communityPosts
+    : communityPosts.filter(post => post.category === activeCommunityCategory);
+
+  if (!filtered.length) {
+    feed.innerHTML = '<p class="community-empty">No posts in this category yet. Start the conversation!</p>';
+    return;
+  }
+
+  const categoryLabels = {
+    recommendation: 'Recommendation',
+    palette: 'Palette idea',
+    feedback: 'Website feedback',
+    artist: 'Artist note'
+  };
+
+  feed.innerHTML = filtered.map(post => `
+    <article class="community-post">
+      <header>
+        <div>
+          <span class="community-post-category">${categoryLabels[post.category] || post.category}</span>
+          <strong>${escapeHtml(post.title)}</strong>
+        </div>
+        <small>${escapeHtml(post.author)} · ${formatCommunityDate(post.createdAt)}</small>
+      </header>
+      <p>${escapeHtml(post.body).replace(/\n/g, '<br>')}</p>
+      <footer>
+        <button class="community-like ${post.liked ? 'active' : ''}" type="button" data-post-id="${post.id}" title="Like post">
+          <span>${post.liked ? '♥' : '♡'}</span> <b>${post.likes || 0}</b>
+        </button>
+      </footer>
+    </article>
+  `).join('');
+
+  feed.querySelectorAll('.community-like').forEach(button => {
+    button.addEventListener('click', () => toggleCommunityLike(button.dataset.postId, button));
+  });
+}
+
+document.querySelectorAll('.community-category').forEach(button => {
+  button.addEventListener('click', () => {
+    document.querySelectorAll('.community-category').forEach(item => item.classList.remove('active'));
+    button.classList.add('active');
+    activeCommunityCategory = button.dataset.category;
+    renderCommunityPosts();
+  });
+});
+
+async function toggleCommunityLike(postId, button) {
+  const post = communityPosts.find(item => item.id === Number(postId));
+  if (!post) return;
+  const endpoint = post.liked ? 'unlike' : 'like';
+
+  try {
+    const response = await fetch(`/api/community/posts/${postId}/${endpoint}`, { method: 'POST' });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Could not update like');
+    post.liked = !post.liked;
+    post.likes = Math.max(0, (post.likes || 0) + (post.liked ? 1 : -1));
+    renderCommunityPosts();
+  } catch (error) {
+    showToast(error.message);
+  }
+}
+
+document.querySelector('#communityPostForm')?.addEventListener('submit', async event => {
+  event.preventEvent?.();
+  event.preventDefault();
+  const form = new FormData();
+  form.append('title', document.querySelector('#communityPostTitle').value.trim());
+  form.append('body', document.querySelector('#communityPostBody').value.trim());
+  form.append('category', document.querySelector('#communityPostCategory').value);
+
+  try {
+    const response = await fetch('/api/community/posts', { method: 'POST', body: form });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Could not publish post');
+    event.target.reset();
+    showToast('Post published');
+    await loadCommunityPosts();
+  } catch (error) {
+    showToast(error.message);
+  }
+});
