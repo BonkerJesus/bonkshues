@@ -592,6 +592,45 @@ body.dark .preview-export-actions button:last-child { color: #17171a; }
 }
 body.dark .preview-mode.active { color: #17171a; }
 
+.custom-gradient-builder {
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.custom-gradient-heading { display: flex; align-items: center; justify-content: space-between; }
+.custom-gradient-heading > div { display: grid; gap: 3px; }
+.custom-gradient-heading span { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .7px; }
+.custom-gradient-heading small { color: var(--muted); font: 500 9px DM Mono, monospace; }
+.custom-gradient-copy {
+  height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 18px;
+  background: var(--panel); color: var(--ink); cursor: pointer; font-size: 9px; font-weight: 800;
+}
+.custom-gradient-source-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-top: 12px; }
+.custom-gradient-source {
+  min-width: 0; height: 34px; padding: 0 5px; border: 1px solid var(--line); border-radius: 3px;
+  background: var(--paper); color: var(--muted); cursor: pointer; font-size: 8px; font-weight: 800;
+}
+.custom-gradient-source.active { border-color: var(--ink); background: var(--ink); color: var(--panel); }
+body.dark .custom-gradient-source.active { color: #17171a; }
+.custom-gradient-options { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 8px; margin-top: 10px; }
+.custom-gradient-options label { display: grid; gap: 5px; color: var(--muted); font-size: 8px; font-weight: 800; }
+.custom-gradient-options select { height: 34px; width: 100%; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-size: 9px; }
+.custom-gradient-clear { height: 34px; border: 0; background: transparent; color: var(--coral); cursor: pointer; font-size: 8px; font-weight: 800; }
+.custom-gradient-preview { height: 78px; display: grid; place-items: center; margin-top: 10px; border: 1px solid var(--line); border-radius: 3px; }
+.custom-gradient-preview span { padding: 6px 8px; border: 1px solid var(--line); background: rgba(255,255,255,.82); color: var(--muted); font-size: 8px; }
+body.dark .custom-gradient-preview span { background: rgba(32,33,36,.88); }
+.custom-gradient-code { display: block; overflow: hidden; margin-top: 8px; color: var(--muted); font: 8px DM Mono, monospace; text-overflow: ellipsis; white-space: nowrap; }
+.custom-gradient-colors { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
+.custom-gradient-color { height: 34px; display: flex; align-items: center; border: 1px solid var(--line); background: var(--panel); }
+.custom-gradient-color-copy { height: 32px; display: flex; align-items: center; gap: 5px; padding: 4px; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
+.custom-gradient-color-copy i { width: 22px; height: 22px; border: 1px solid rgba(0,0,0,.08); }
+.custom-gradient-color-copy code { font: 500 8px DM Mono, monospace; }
+.custom-gradient-color-up,
+.custom-gradient-color-down,
+.custom-gradient-color-remove { width: 20px; height: 24px; padding: 0; border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 10px; }
+.custom-gradient-color-remove:hover { color: var(--coral); }
+
 @media (max-width: 1050px) {
   .hero { grid-template-columns: 1fr 260px; }
   .studio { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -854,17 +893,6 @@ body.dark .community-post-button { color: #17171a; }
 .community-like.active { border-color: var(--coral); }
 .community-like.active span { color: var(--coral); }
 .community-loading, .community-empty { margin: 18px 0; color: var(--muted); font-size: 11px; }
-
-@media (max-width: 1050px) { .community-section { grid-template-columns: 190px minmax(0,1fr); } }
-@media (max-width: 760px) {
-  .feature-tabs { flex-wrap: wrap; height: auto; }
-  .community-feature-tab { margin-left: 0; }
-  .community-section { grid-template-columns: 1fr; margin: 0 18px 18px; }
-  .community-sidebar { border-right: 0; border-bottom: 1px solid var(--line); }
-  .community-categories { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .community-post header { display: grid; }
-  .community-form-actions select { width: min(180px,55%); }
-}
 
 body.dark .analyze-button {
   background: #ff6048;

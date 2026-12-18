@@ -41,6 +41,8 @@ let eyedropperActive = false;
 let pickedColors = [];
 let eyedropperMode = null;
 let universalPickedColors = [];
+let customGradientSource = 'normal';
+let customGradientColors = [];
 
 colorCount.addEventListener('input', () => {
   countOutput.value = String(colorCount.value).padStart(2, '0');
@@ -87,6 +89,7 @@ function chooseFile(file) {
   selectedFile = file;
   pickedColors = [];
   renderPickedColors();
+  if (typeof syncCustomGradientColors === 'function') syncCustomGradientColors();
 
   const objectUrl = URL.createObjectURL(file);
   previewImage.onload = () => {
@@ -319,6 +322,7 @@ async function loadSavedPalette(id) {
     chooseFile(imageFile);
     pickedColors = Array.isArray(data.palette.pickedColors) ? [...data.palette.pickedColors] : [];
     renderPickedColors();
+    syncCustomGradientColors();
     currentData = data.palette;
     renderPalette(data.palette);
     document.querySelector('#savePaletteButton')?.removeAttribute('disabled');
@@ -450,7 +454,7 @@ function renderPickedColors(lastPicked) {
     item.addEventListener('click', () => {
       pickedColors.splice(Number(item.dataset.index), 1);
       renderPickedColors();
-      showToast('Picked color removed');
+      syncCustomGradientColors();
     });
   });
   customColorValue.textContent = lastPicked || pickedColors[pickedColors.length - 1];
@@ -459,12 +463,14 @@ function renderPickedColors(lastPicked) {
 function addPickedColor(hex) {
   if (!pickedColors.includes(hex)) pickedColors.push(hex);
   renderPickedColors(hex);
+  syncCustomGradientColors();
   showToast(`Picked ${hex}`);
 }
 
 clearPickedColors.addEventListener('click', () => {
   pickedColors = [];
   renderPickedColors();
+  syncCustomGradientColors();
 });
 
 function renderUniversalPickedColors(lastPicked) {
@@ -490,7 +496,7 @@ function renderUniversalPickedColors(lastPicked) {
     item.addEventListener('click', () => {
       universalPickedColors.splice(Number(item.dataset.index), 1);
       renderUniversalPickedColors();
-      showToast('Universal picked color removed');
+      syncCustomGradientColors();
     });
   });
   universalColorValue.textContent = lastPicked || universalPickedColors[universalPickedColors.length - 1];
@@ -499,12 +505,14 @@ function renderUniversalPickedColors(lastPicked) {
 function addUniversalPickedColor(hex) {
   if (!universalPickedColors.includes(hex)) universalPickedColors.push(hex);
   renderUniversalPickedColors(hex);
+  syncCustomGradientColors();
   showToast(`Picked ${hex}`);
 }
 
 clearUniversalColors.addEventListener('click', () => {
   universalPickedColors = [];
   renderUniversalPickedColors();
+  syncCustomGradientColors();
 });
 
 eyedropperButton?.addEventListener('click', () => {
@@ -1118,3 +1126,104 @@ document.querySelector('#communityPostForm')?.addEventListener('submit', async e
     showToast(error.message);
   }
 });
+
+function getCustomGradientSourceColors() {
+  if (customGradientSource === 'universal') return [...universalPickedColors];
+  if (customGradientSource === 'combined') {
+    return [...new Set([...pickedColors, ...universalPickedColors])];
+  }
+  return [...pickedColors];
+}
+
+function syncCustomGradientColors() {
+  const sourceColors = getCustomGradientSourceColors();
+  customGradientColors = sourceColors.filter(color => customGradientColors.includes(color)).concat(
+    sourceColors.filter(color => !customGradientColors.includes(color))
+  );
+  renderCustomGradient();
+}
+
+function renderCustomGradient() {
+  const preview = document.querySelector('#customGradientPreview');
+  const code = document.querySelector('#customGradientCode');
+  const colorList = document.querySelector('#customGradientColors');
+  const direction = document.querySelector('#customGradientDirection').value;
+
+  if (!customGradientColors.length) {
+    preview.innerHTML = '<span>Select picked colors to begin</span>';
+    preview.style.background = '';
+    code.textContent = `linear-gradient(${direction}, transparent)`;
+    colorList.innerHTML = '';
+    return;
+  }
+
+  const gradient = `linear-gradient(${direction}, ${customGradientColors.join(', ')})`;
+  preview.innerHTML = '';
+  preview.style.background = gradient;
+  code.textContent = gradient;
+
+  colorList.innerHTML = customGradientColors.map((color, index) => `
+    <div class="custom-gradient-color" data-index="${index}">
+      <button class="custom-gradient-color-copy" type="button" data-color="${color}" title="Copy ${color}">
+        <i style="background:${color}"></i><code>${color}</code>
+      </button>
+      <button class="custom-gradient-color-up" type="button" data-index="${index}" title="Move earlier" aria-label="Move ${color} earlier">↑</button>
+      <button class="custom-gradient-color-down" type="button" data-index="${index}" title="Move later" aria-label="Move ${color} later">↓</button>
+      <button class="custom-gradient-color-remove" type="button" data-index="${index}" title="Remove ${color}" aria-label="Remove ${color}">×</button>
+    </div>
+  `).join('');
+
+  colorList.querySelectorAll('.custom-gradient-color-copy').forEach(button => {
+    button.addEventListener('click', () => copyText(button.dataset.color));
+  });
+  colorList.querySelectorAll('.custom-gradient-color-up').forEach(button => {
+    button.addEventListener('click', () => {
+      const index = Number(button.dataset.index);
+      if (index === 0) return;
+      [customGradientColors[index - 1], customGradientColors[index]] = [customGradientColors[index], customGradientColors[index - 1]];
+      renderCustomGradient();
+    });
+  });
+  colorList.querySelectorAll('.custom-gradient-color-down').forEach(button => {
+    button.addEventListener('click', () => {
+      const index = Number(button.dataset.index);
+      if (index >= customGradientColors.length - 1) return;
+      [customGradientColors[index], customGradientColors[index + 1]] = [customGradientColors[index + 1], customGradientColors[index]];
+      renderCustomGradient();
+    });
+  });
+  colorList.querySelectorAll('.custom-gradient-color-remove').forEach(button => {
+    button.addEventListener('click', () => {
+      customGradientColors.splice(Number(button.dataset.index), 1);
+      renderCustomGradient();
+      showToast('Color removed from gradient');
+    });
+  });
+}
+
+document.querySelectorAll('.custom-gradient-source').forEach(button => {
+  button.addEventListener('click', () => {
+    document.querySelectorAll('.custom-gradient-source').forEach(item => item.classList.remove('active'));
+    button.classList.add('active');
+    customGradientSource = button.dataset.source;
+    customGradientColors = getCustomGradientSourceColors();
+    renderCustomGradient();
+  });
+});
+
+document.querySelector('#customGradientDirection').addEventListener('change', renderCustomGradient);
+document.querySelector('#copyCustomGradient').addEventListener('click', () => {
+  if (!customGradientColors.length) {
+    showToast('Add picked colors first');
+    return;
+  }
+  const direction = document.querySelector('#customGradientDirection').value;
+  copyText(`background: linear-gradient(${direction}, ${customGradientColors.join(', ')});`);
+});
+document.querySelector('#clearCustomGradient').addEventListener('click', () => {
+  customGradientColors = [];
+  renderCustomGradient();
+  showToast('Gradient builder cleared');
+});
+
+renderCustomGradient();

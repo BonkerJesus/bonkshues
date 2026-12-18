@@ -136,6 +136,40 @@
             </div>
             <button class="universal-clear-button" id="clearUniversalColors" type="button">Clear universal colors</button>
           </section>
+
+          <section class="custom-gradient-builder" id="customGradientBuilder">
+            <div class="custom-gradient-heading">
+              <div>
+                <span>Picked gradient</span>
+                <small>Build from eyedropper colors</small>
+              </div>
+              <button class="custom-gradient-copy" id="copyCustomGradient" type="button">Copy CSS</button>
+            </div>
+
+            <div class="custom-gradient-source-tabs" id="customGradientSourceTabs" role="radiogroup" aria-label="Gradient color source">
+              <button class="custom-gradient-source active" type="button" data-source="normal">Normal picked</button>
+              <button class="custom-gradient-source" type="button" data-source="universal">Universal picked</button>
+              <button class="custom-gradient-source" type="button" data-source="combined">Combined</button>
+            </div>
+
+            <div class="custom-gradient-options">
+              <label>Direction
+                <select id="customGradientDirection">
+                  <option value="135deg">Diagonal</option>
+                  <option value="90deg">Horizontal</option>
+                  <option value="0deg">Vertical</option>
+                  <option value="180deg">Reverse vertical</option>
+                </select>
+              </label>
+              <button class="custom-gradient-clear" id="clearCustomGradient" type="button">Clear builder</button>
+            </div>
+
+            <div class="custom-gradient-preview" id="customGradientPreview">
+              <span>Select picked colors to begin</span>
+            </div>
+            <code class="custom-gradient-code" id="customGradientCode">linear-gradient(135deg, transparent)</code>
+            <div class="custom-gradient-colors" id="customGradientColors"></div>
+          </section>
         </aside>
 
         <div class="right-column">
