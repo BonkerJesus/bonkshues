@@ -865,3 +865,15 @@ body.dark .community-post-button { color: #17171a; }
   .community-post header { display: grid; }
   .community-form-actions select { width: min(180px,55%); }
 }
+
+body.dark .analyze-button {
+  background: #ff6048;
+  color: #17171a;
+}
+body.dark .analyze-button:hover:not(:disabled) {
+  background: #ff7561;
+}
+body.dark .analyze-button:disabled {
+  background: #4a4b50;
+  color: #aaa9a2;
+}
