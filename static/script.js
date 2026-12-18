@@ -915,3 +915,90 @@ document.querySelector('#resetColorGrade').addEventListener('click', () => {
   document.querySelector('#gradeDirectionInput').value = '135deg';
   updateColorGrade();
 });
+
+async function renderEditedImage() {
+  if (!previewImage.complete || !previewImage.naturalWidth) throw new Error('Upload an image first');
+
+  const canvas = document.createElement('canvas');
+  canvas.width = previewImage.naturalWidth;
+  canvas.height = previewImage.naturalHeight;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+
+  const activeMode = document.querySelector('.preview-mode.active')?.dataset.mode || 'original';
+  const filters = {
+    original: 'none',
+    grayscale: 'grayscale(1)',
+    contrast: 'contrast(1.55)',
+    sepia: 'sepia(.82) contrast(.95)',
+    warm: 'sepia(.28) saturate(1.18) hue-rotate(-8deg)',
+    cool: 'sepia(.15) saturate(1.12) hue-rotate(145deg)'
+  };
+
+  if (activeMode === 'gradient') {
+    context.filter = `hue-rotate(${document.querySelector('#gradeHueInput').value}deg) saturate(${document.querySelector('#gradeSaturationInput').value}%) brightness(${document.querySelector('#gradeBrightnessInput').value}%) contrast(${document.querySelector('#gradeContrastInput').value}%)`;
+  } else {
+    context.filter = filters[activeMode] || 'none';
+  }
+
+  context.drawImage(previewImage, 0, 0, canvas.width, canvas.height);
+  context.filter = 'none';
+
+  if (activeMode === 'gradient') {
+    const overlay = Number(document.querySelector('#gradeOverlayInput').value) / 100;
+    if (overlay > 0) {
+      const overlayHue = Number(document.querySelector('#gradeOverlayHueInput').value);
+      const direction = document.querySelector('#gradeDirectionInput').value;
+      let gradient;
+      if (direction === '90deg') gradient = context.createLinearGradient(0, 0, canvas.width, 0);
+      else if (direction === '0deg') gradient = context.createLinearGradient(0, 0, 0, canvas.height);
+      else if (direction === '180deg') gradient = context.createLinearGradient(0, canvas.height, 0, 0);
+      else gradient = context.createLinearGradient(0, 0, canvas.width, canvas.height);
+
+      gradient.addColorStop(0, `hsl(${overlayHue} 75% 58%)`);
+      gradient.addColorStop(1, `hsl(${(overlayHue + 150) % 360} 65% 48%)`);
+      context.globalAlpha = overlay;
+      context.fillStyle = gradient;
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.globalAlpha = 1;
+    }
+  }
+
+  return { canvas, activeMode };
+}
+
+async function downloadEditedImage() {
+  try {
+    const { canvas, activeMode } = await renderEditedImage();
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png', 1));
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `bonks-hues-${activeMode}.png`;
+    link.click();
+    URL.revokeObjectURL(url);
+    showToast('Edited image downloaded');
+  } catch (error) {
+    showToast(error.message);
+  }
+}
+
+async function saveEditedImage() {
+  try {
+    const { canvas, activeMode } = await renderEditedImage();
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png', 1));
+    const form = new FormData();
+    form.append('image', blob, `bonks-hues-${activeMode}.png`);
+    form.append('name', `${activeMode === 'gradient' ? 'Color graded' : activeMode} image`);
+    form.append('metadata', JSON.stringify({ mode: activeMode, hue: document.querySelector('#gradeHueInput')?.value, saturation: document.querySelector('#gradeSaturationInput')?.value, brightness: document.querySelector('#gradeBrightnessInput')?.value, contrast: document.querySelector('#gradeContrastInput')?.value, overlay: document.querySelector('#gradeOverlayInput')?.value, overlayHue: document.querySelector('#gradeOverlayHueInput')?.value, direction: document.querySelector('#gradeDirectionInput')?.value }));
+
+    const response = await fetch('/api/edited-images/save', { method: 'POST', body: form });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Could not save edited image');
+    showToast('Edited image saved to your account');
+  } catch (error) {
+    showToast(error.message);
+  }
+}
+
+document.querySelector('#downloadEditedImage')?.addEventListener('click', downloadEditedImage);
+document.querySelector('#saveEditedImage')?.addEventListener('click', saveEditedImage);

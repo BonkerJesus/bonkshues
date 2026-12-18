@@ -72,7 +72,12 @@
           <section class="preview-modes" id="previewModes" hidden>
             <div class="preview-modes-heading">
               <span>Preview study</span>
-              <small>Temporary view</small>
+              <div class="preview-export-actions">
+                <button id="downloadEditedImage" type="button">Download PNG</button>
+                {% if username %}
+                  <button id="saveEditedImage" type="button">Save image</button>
+                {% endif %}
+              </div>
             </div>
             <div class="preview-mode-buttons" role="radiogroup" aria-label="Image preview mode">
               <button class="preview-mode active" type="button" data-mode="original">Original</button>

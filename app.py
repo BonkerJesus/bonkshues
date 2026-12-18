@@ -64,6 +64,17 @@ def init_db():
                 FOREIGN KEY (user_id) REFERENCES users(id)
             )
         """)
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS edited_images (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                image_filename TEXT NOT NULL,
+                metadata TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(id)
+            )
+        """)
 
 
 init_db()
@@ -387,6 +398,34 @@ def delete_palette(palette_id):
     if os.path.exists(image_path):
         os.remove(image_path)
     return jsonify({"message": "Palette deleted"})
+
+
+@app.post("/api/edited-images/save")
+def save_edited_image():
+    user = current_user()
+    if not user:
+        return jsonify({"error": "Please sign in to save edited images."}), 401
+
+    image = request.files.get("image")
+    name = request.form.get("name", "Edited image").strip()[:80]
+    metadata = request.form.get("metadata", "{}")
+    if not image:
+        return jsonify({"error": "Edited image data is required."}), 400
+
+    try:
+        filename = f"edited_{uuid.uuid4().hex}.png"
+        image.stream.seek(0)
+        with open(os.path.join(UPLOAD_FOLDER, filename), "wb") as destination:
+            destination.write(image.stream.read())
+
+        with get_db() as connection:
+            cursor = connection.execute(
+                "INSERT INTO edited_images (user_id, name, image_filename, metadata) VALUES (?, ?, ?, ?)",
+                (user["id"], name or "Edited image", filename, metadata),
+            )
+        return jsonify({"id": cursor.lastrowid, "message": "Edited image saved", "image_url": url_for("static", filename=f"uploads/{filename}")})
+    except Exception as exc:
+        return jsonify({"error": f"Could not save edited image: {exc}"}), 400
 
 
 def current_user():
