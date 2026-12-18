@@ -30,6 +30,8 @@ const universalEyedropperButton = document.querySelector('#universalEyedropperBu
 const universalColorValue = document.querySelector('#universalColorValue');
 const universalPickedColorsList = document.querySelector('#universalPickedColorsList');
 const clearUniversalColors = document.querySelector('#clearUniversalColors');
+const previewModes = document.querySelector('#previewModes');
+const previewGradientOverlay = document.querySelector('#previewGradientOverlay');
 
 let selectedFile = null;
 let currentData = null;
@@ -100,6 +102,9 @@ function chooseFile(file) {
     const aspectValue = (naturalWidth / naturalHeight).toFixed(4);
     imageMeta.textContent = `${naturalWidth} × ${naturalHeight} px  ·  ${exactRatioWidth}:${exactRatioHeight}  ·  ${aspectValue}`;
     imageMeta.hidden = false;
+    previewModes.hidden = false;
+    setImagePreviewMode('original');
+    analyzeImageCharacter(previewImage);
 
     displayedNaturalWidth = naturalWidth;
     displayedNaturalHeight = naturalHeight;
@@ -191,7 +196,9 @@ function renderPalette(data) {
   const gradient = `linear-gradient(135deg, ${colors.join(', ')})`;
   document.querySelector('#gradientPreview').style.background = gradient;
   document.querySelector('#gradientCode').textContent = gradient;
-  document.querySelector('#copyGradient').onclick = () => copyText(`background: ${gradient};`);
+  if (previewGradientOverlay && document.querySelector('.preview-mode.active')?.dataset.mode === 'gradient') {
+    previewGradientOverlay.style.background = gradient;
+  }
 }
 
 async function copyText(text) {
@@ -764,3 +771,125 @@ document.querySelectorAll('.harmony-type').forEach(button => {
 });
 
 renderHarmony();
+
+function setImagePreviewMode(mode) {
+  document.querySelectorAll('.preview-mode').forEach(button => {
+    button.classList.toggle('active', button.dataset.mode === mode);
+  });
+
+  previewWrap.classList.remove('preview-grayscale', 'preview-contrast', 'preview-sepia', 'preview-warm', 'preview-cool', 'preview-gradient');
+  if (mode !== 'original') previewWrap.classList.add(`preview-${mode}`);
+
+  if (mode === 'gradient' && currentData?.colors?.length) {
+    const gradient = `linear-gradient(135deg, ${currentData.colors.map(color => color.hex).join(', ')})`;
+    previewGradientOverlay.style.background = gradient;
+  }
+}
+
+document.querySelectorAll('.preview-mode').forEach(button => {
+  button.addEventListener('click', () => setImagePreviewMode(button.dataset.mode));
+});
+
+function analyzeImageCharacter(image) {
+  const canvas = document.createElement('canvas');
+  const size = 120;
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  context.drawImage(image, 0, 0, size, size);
+
+  let red = 0, green = 0, blue = 0;
+  let luminanceTotal = 0;
+  let saturationTotal = 0;
+  let warm = 0;
+  let cool = 0;
+  let chromatic = 0;
+
+  const pixels = context.getImageData(0, 0, size, size).data;
+  const count = pixels.length / 4;
+  const luminanceValues = [];
+
+  for (let index = 0; index < pixels.length; index += 4) {
+    const r = pixels[index];
+    const g = pixels[index + 1];
+    const b = pixels[index + 2];
+    red += r;
+    green += g;
+    blue += b;
+
+    const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+    luminanceValues.push(luminance);
+    luminanceTotal += luminance;
+
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const saturation = max === 0 ? 0 : (max - min) / max;
+    saturationTotal += saturation;
+
+    const hueResult = rgbToHsl(r, g, b);
+    if (hueResult[1] > 12) chromatic++;
+    if (hueResult[0] <= 70 || hueResult[0] >= 300) warm++;
+    else cool++;
+  }
+
+  const averageRgb = [Math.round(red / count), Math.round(green / count), Math.round(blue / count)];
+  const averageHex = rgbToHex(...averageRgb);
+  const averageHsl = rgbToHsl(...averageRgb);
+  const averageLuminance = luminanceTotal / count;
+  const averageSaturation = Math.round((saturationTotal / count) * 100);
+
+  let variance = 0;
+  luminanceValues.forEach(value => { variance += (value - averageLuminance) ** 2; });
+  const contrast = Math.round(Math.sqrt(variance / luminanceValues.length) * 100 * 2);
+  const boundedContrast = Math.max(0, Math.min(100, contrast));
+
+  document.querySelector('#averageColorSwatch').style.background = averageHex;
+  document.querySelector('#averageColorValue').textContent = averageHex;
+  document.querySelector('#averageColorName').textContent = nameHslColor(...averageHsl);
+
+  const chromaticPercent = Math.round(chromatic / count * 100);
+  const warmPercent = Math.round(warm / (warm + cool) * 100);
+  const characterLabel = averageSaturation >= 55 ? 'Vivid' : averageSaturation >= 25 ? 'Balanced' : 'Muted';
+  document.querySelector('#imageCharacterLabel').textContent = characterLabel;
+  document.querySelector('#characterBars').innerHTML = `
+    <div class="character-row"><span>Saturation</span><i style="width:${averageSaturation}%"></i><b>${averageSaturation}%</b></div>
+    <div class="character-row"><span>Chromatic</span><i style="width:${chromaticPercent}%"></i><b>${chromaticPercent}%</b></div>
+    <div class="character-row"><span>Warmth</span><i style="width:${warmPercent}%"></i><b>${warmPercent}%</b></div>`;
+
+  let contrastLabel = 'Soft';
+  if (boundedContrast >= 55) contrastLabel = 'Striking';
+  else if (boundedContrast >= 35) contrastLabel = 'Moderate';
+  document.querySelector('#contrastRangeLabel').textContent = `${contrastLabel} · ${boundedContrast}%`;
+  document.querySelectorAll('#contrastScale i').forEach((bar, index) => {
+    bar.style.opacity = index <= Math.round(boundedContrast / 20) ? '1' : '.18';
+  });
+}
+
+function rgbToHsl(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  let h = 0;
+  const l = (max + min) / 2;
+  const delta = max - min;
+  const s = delta === 0 ? 0 : delta / (1 - Math.abs(2 * l - 1));
+
+  if (delta !== 0) {
+    if (max === r) h = 60 * (((g - b) / delta) % 6);
+    else if (max === g) h = 60 * ((b - r) / delta + 2);
+    else h = 60 * ((r - g) / delta + 4);
+  }
+  return [((h + 360) % 360), Math.round(s * 100), Math.round(l * 100)];
+}
+
+function nameHslColor(h, s, l) {
+  if (s < 12) return l < 20 ? 'Black' : l > 82 ? 'White' : 'Gray';
+  if (h < 15 || h >= 345) return 'Red';
+  if (h < 45) return 'Orange';
+  if (h < 70) return 'Yellow';
+  if (h < 165) return 'Green';
+  if (h < 195) return 'Cyan';
+  if (h < 255) return 'Blue';
+  if (h < 290) return 'Purple';
+  if (h < 345) return 'Pink';
+  return 'Red';
+}

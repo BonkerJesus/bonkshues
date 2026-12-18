@@ -63,10 +63,27 @@
             </div>
             <div class="preview-wrap" id="previewWrap" hidden>
               <img id="previewImage" alt="Uploaded image preview">
+              <div class="preview-gradient-overlay" id="previewGradientOverlay"></div>
               <button class="replace-button" type="button">Replace</button>
             </div>
           </div>
           <p class="image-meta" id="imageMeta" hidden></p>
+
+          <section class="preview-modes" id="previewModes" hidden>
+            <div class="preview-modes-heading">
+              <span>Preview study</span>
+              <small>Temporary view</small>
+            </div>
+            <div class="preview-mode-buttons" role="radiogroup" aria-label="Image preview mode">
+              <button class="preview-mode active" type="button" data-mode="original">Original</button>
+              <button class="preview-mode" type="button" data-mode="grayscale">Grayscale</button>
+              <button class="preview-mode" type="button" data-mode="contrast">Contrast</button>
+              <button class="preview-mode" type="button" data-mode="sepia">Sepia</button>
+              <button class="preview-mode" type="button" data-mode="warm">Warm</button>
+              <button class="preview-mode" type="button" data-mode="cool">Cool</button>
+              <button class="preview-mode" type="button" data-mode="gradient">Gradient</button>
+            </div>
+          </section>
 
           <section class="universal-eyedrop-section">
             <div class="universal-eyedrop-header">
@@ -158,6 +175,21 @@
                   <div class="picked-colors-list" id="pickedColorsList">
                     <p>Use the eyedropper on the image to add colors.</p>
                   </div>
+                </article>
+                <article class="insight-card artist-study-card">
+                  <header><span>Average color</span><b id="averageColorName">—</b></header>
+                  <div class="average-color-wrap">
+                    <i id="averageColorSwatch"></i>
+                    <code id="averageColorValue">—</code>
+                  </div>
+                </article>
+                <article class="insight-card artist-study-card">
+                  <header><span>Image character</span><b id="imageCharacterLabel">—</b></header>
+                  <div class="character-bars" id="characterBars"></div>
+                </article>
+                <article class="insight-card artist-study-card">
+                  <header><span>Contrast range</span><b id="contrastRangeLabel">—</b></header>
+                  <div class="contrast-scale" id="contrastScale"><i></i><i></i><i></i><i></i><i></i></div>
                 </article>
               </div>
             </div>
